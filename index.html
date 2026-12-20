@@ -145,7 +145,7 @@ ${localStorage.getItem('poe2_build')}
 
 ${dbContext}`;
 
-  const contents = history.slice(-10).map((m, idx, arr) => {
+  const contents = history.slice(-40).map((m, idx, arr) => {
     const parts = [{ text: m.text }];
     if (idx === arr.length - 1 && imgToSend) {
       parts.push({ inline_data: { mime_type: imgToSend.mime, data: imgToSend.data } });
@@ -154,7 +154,7 @@ ${dbContext}`;
   });
 
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key}`, {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${key}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ system_instruction: { parts: [{ text: sysPrompt }] }, contents })
@@ -162,7 +162,7 @@ ${dbContext}`;
     const data = await res.json();
     const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || ('Chyba API: ' + JSON.stringify(data.error || data));
     history.push({ role: 'model', text: reply });
-    localStorage.setItem('poe2_hist', JSON.stringify(history.slice(-20)));
+    localStorage.setItem('poe2_hist', JSON.stringify(history.slice(-100)));
     renderHistory();
   } catch (e) {
     history.push({ role: 'model', text: 'Chyba spojení: ' + e.message });
