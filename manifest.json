@@ -1,0 +1,8 @@
+{
+  "name": "PoE 2 Build Poradce",
+  "short_name": "PoE2 AI",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f1115",
+  "theme_color": "#1a1d24"
+}
