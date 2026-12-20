@@ -16,10 +16,13 @@
     .msg { max-width: 88%; padding: 10px 14px; border-radius: 12px; line-height: 1.45; font-size: 14px; white-space: pre-wrap; word-wrap: break-word; }
     .user { align-self: flex-end; background: #3b2d5c; color: #fff; }
     .bot { align-self: flex-start; background: #1d212b; border: 1px solid #2b303b; }
+    .thinking { color: #8c96a8; font-style: italic; animation: pulse 1.2s infinite ease-in-out; }
+    @keyframes pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
     .msg img { max-width: 100%; border-radius: 8px; margin-top: 6px; display: block; }
     #bar { background: #1a1d24; padding: 10px; display: flex; gap: 8px; align-items: center; border-top: 1px solid #2b303b; }
     #q { flex: 1; background: #0f1115; color: #fff; border: 1px solid #353b48; border-radius: 8px; padding: 10px; font-size: 15px; }
     #send, #imgBtn { background: #7c4dff; color: #fff; border: none; padding: 10px 14px; border-radius: 8px; font-weight: 600; }
+    #send:disabled { opacity: 0.5; }
     #imgBtn { background: #2b303b; }
     #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); padding: 20px; overflow-y: auto; }
     .box { background: #1a1d24; padding: 16px; border-radius: 12px; max-width: 500px; margin: auto; display: flex; flex-direction: column; gap: 10px; }
@@ -52,4 +55,85 @@
   <div id="modal">
     <div class="box">
       <h3>Nastavení</h3>
-      <label>Gemini API kl
+      <label>Gemini API klíč (z aistudio.google.com):</label>
+      <input type="password" id="apiKey" placeholder="AIza...">
+      <label>Profil / instrukce (posílá se automaticky):</label>
+      <textarea id="buildProfile"></textarea>
+      <button onclick="saveSettings()" style="background:#7c4dff;color:#fff;padding:10px;border:none;border-radius:8px;">Uložit</button>
+    </div>
+  </div>
+
+<script>
+const DEFAULT_BUILD = `Odpovídej česky, stručně, prakticky a bez omáčky. Hraju Path of Exile 2, preferuju aktivní gameplay, mobilitu a promyšlené buildy. Vždy se striktně drž aktuálních dat z PoE 2 a nepleť to s PoE 1.`;
+
+let DB = { passives: [], gems: [] };
+let history = JSON.parse(localStorage.getItem('poe2_hist') || '[]');
+let pendingImg = null;
+let isSending = false;
+
+async function init() {
+  if (localStorage.getItem('poe2_build') === null) localStorage.setItem('poe2_build', DEFAULT_BUILD);
+  renderHistory();
+  try {
+    const r = await fetch('./data.json');
+    DB = await r.json();
+    document.getElementById('dbStatus').textContent = `PoB2 DB v${DB.version} | ${DB.passives.length} pasivek, ${DB.gems.length} gemů`;
+  } catch {
+    document.getElementById('dbStatus').textContent = 'Databáze data.json zatím nenalezena';
+  }
+}
+
+document.getElementById('imgInput').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    pendingImg = { mime: file.type, data: reader.result.split(',')[1], preview: reader.result };
+    document.getElementById('imgBtn').textContent = '✅';
+  };
+  reader.readAsDataURL(file);
+});
+
+function searchDB(query) {
+  const words = query.toLowerCase().split(/\W+/).filter(w => w.length > 2);
+  if (!words.length) return '';
+  const score = (text) => words.reduce((s, w) => s + (text.toLowerCase().includes(w) ? 1 : 0), 0);
+  const topPassives = DB.passives.map(p => ({ ...p, s: score(p.name + ' ' + p.stats) })).filter(p => p.s > 0).sort((a,b) => b.s - a.s).slice(0, 12);
+  const topGems = DB.gems.map(g => ({ ...g, s: score(g.name + ' ' + g.tags) })).filter(g => g.s > 0).sort((a,b) => b.s - a.s).slice(0, 12);
+  let out = '';
+  if (topPassives.length) out += 'RELEVANTNÍ PASIVKY Z HRY:\n' + topPassives.map(p => `- ${p.name} (${p.type}): ${p.stats}`).join('\n') + '\n\n';
+  if (topGems.length) out += 'RELEVANTNÍ GEMY Z HRY:\n' + topGems.map(g => `- ${g.name} (${g.type}, tagy: ${g.tags}, ${g.reqs})`).join('\n');
+  return out;
+}
+
+function renderHistory() {
+  const box = document.getElementById('chat');
+  box.innerHTML = '';
+  history.forEach(m => {
+    const d = document.createElement('div');
+    d.className = 'msg ' + (m.role === 'user' ? 'user' : 'bot');
+    d.textContent = m.text;
+    if (m.img) { const i = document.createElement('img'); i.src = m.img; d.appendChild(i); }
+    box.appendChild(d);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
+async function sendMsg() {
+  if (isSending) return;
+  const key = localStorage.getItem('poe2_key');
+  if (!key) { openSettings(); return alert('Nejdřív vlož svůj Gemini API klíč.'); }
+  const input = document.getElementById('q');
+  const text = input.value.trim();
+  if (!text && !pendingImg) return;
+  input.value = '';
+
+  const imgToSend = pendingImg;
+  pendingImg = null;
+  document.getElementById('imgBtn').textContent = '📷';
+
+  isSending = true;
+  const sendBtn = document.getElementById('send');
+  sendBtn.disabled = true;
+
+  history.push({ role: 'user', text
